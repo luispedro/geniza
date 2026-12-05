@@ -36,9 +36,10 @@ design leaves open.
   real Fastmail account (see M8, "the real run"). `geniza info`
   summarizes a store from its index.
 - **M10 under way.** The borg measurement (see M10) on the real store
-  holds within a month: after days of syncing, borg adds about the new
-  data and nothing outside `incoming/` and `sync.json` changed. A
-  snapshot across a month boundary (sealing) is still to come.
+  is done and holds, across a month boundary too: borg adds about the
+  new data, nothing outside `incoming/` and `sync.json` changed, and the
+  ended month's segment and journal stayed untouched. Left before the
+  first release: the README's "Trying it" (see M10).
 
 ## Tooling
 
@@ -578,14 +579,21 @@ and a message moved between folders is matched without re-downloading.
   what is new to within the re-chunking allowance, sometimes a little
   less (it also deduplicates identical base64 attachments across
   `incoming/` messages, which geniza keeps raw). No append-only breach.
-  Still to check: a snapshot after the month ends (the first sealed
-  month, new segment and attachment directories).
+  Across the month boundary (the first month to end after
+  initialization) it holds too: the new month starts a new segment,
+  journal and attachment directory, the ended month's segment and journal
+  are never written again, and borg still adds what is new to within the
+  allowance. A snapshot with nothing synced in between adds nothing.
+  **Done.**
 - `compact` stays out of scope; `verify` reports orphaned attachments.
 - If a first sync is still too slow: measure first. Downloads were the
   bottleneck (see M8, "download speed"), far ahead of ingest; only if
   ingest becomes it, split `Ingester.add` into a pure planning step
   (parse, classify, strip, check) run in worker processes and a commit
   step in the main one.
+- README: "Trying it" still describes only `debug parts` and
+  `debug import-local`; rewrite it around a configuration, `secret
+  encrypt` and `sync`.
 - First release (JMAP only; does not wait for M9).
 
 ## Open points
@@ -603,6 +611,12 @@ Not scheduled in any milestone; to take up when they matter.
   `show` does not print the thread.
 - The fault-injection tests take most of the suite's ~2 minutes; they
   could be marked slow.
+- Restore is the weak half: `export --mbox` is whole-store only. Filters
+  (account, mailbox, date) and a Maildir export with folders and flags
+  from the journal would help; both need DESIGN.md first.
+- Running unattended (a timer, `token_command` since `sshcrypt:` needs an
+  agent) for weeks, then `verify`, would be the test that the store can
+  be trusted as the only copy (README status).
 
 ## Order and gates
 
