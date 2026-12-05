@@ -9,6 +9,9 @@ Which blobs already exist is the index's business; ``scan`` lists the files
 for ``reindex``. The writer itself only notices files of the current month,
 which is enough to reuse a file orphaned by a crash before its message was
 committed.
+
+``write_readme`` puts a ``README.md`` at the top of ``attachments/``
+telling people browsing the files to leave them alone.
 """
 
 import hashlib
@@ -30,6 +33,33 @@ BLOB_PREFIX = "sha256:"
 
 _FILE_NAME = re.compile(r"([0-9a-f]{16})_(.+)", re.DOTALL)
 _TEMP_NAME = re.compile(r"\.[0-9a-f]{16}\.[0-9a-f]{16}\.tmp")
+
+
+README_NAME = "README.md"
+_README_TEMP = re.compile(r"\.README\.md\.[0-9a-f]{16}\.tmp")
+README_TEXT = """\
+# Read-only: do not edit, rename, move or delete these files
+
+This directory is part of a geniza mail archive. The files in it are the
+attachments of archived messages, taken out of them so that they can be
+browsed and opened as ordinary files.
+
+**Open them, copy them elsewhere, back them up; never change them.**
+Do not edit, rename, move or delete any file here, do not add files, and
+do not let another program (an editor that saves in place, a photo
+manager, a file-sync tool, a deduplicator) do so.
+
+The archived messages do not hold their attachments: each keeps only a
+reference to a file here, by name and content hash, and is rebuilt from
+it byte for byte. A file that is changed, renamed, moved or deleted
+breaks every message that uses it. Those messages can no longer be shown,
+exported or verified, and geniza keeps no other copy of the attachment:
+unless the file is restored, unchanged, from a backup, the attachment
+and the original messages are lost for good.
+
+To work on an attachment, copy it out of this directory first.
+`geniza verify` checks every file here against its content hash.
+"""
 
 
 class AttachmentError(Exception):
@@ -105,6 +135,38 @@ def _fsync_dir(path: Path) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def write_readme(store: Path) -> None:
+    """Create ``attachments/`` and its ``README.md`` if they are missing.
+
+    An existing ``README.md`` is never replaced (nothing outside
+    ``incoming/`` is rewritten); one that was deleted is written again.
+    The caller holds the store lock. Temp files of an earlier attempt,
+    left by a crash, are removed.
+    """
+    root = store / "attachments"
+    if not root.exists():
+        root.mkdir()
+        _fsync_dir(store)
+    for p in root.iterdir():
+        if _README_TEMP.fullmatch(p.name):
+            log.warning("%s: removing a temp file left by a crash", p)
+            p.unlink()
+    target = root / README_NAME
+    if target.exists() or target.is_symlink():
+        return
+    tmp = root / f".{README_NAME}.{secrets.token_hex(8)}.tmp"
+    try:
+        with open(tmp, "x", encoding="utf-8") as f:
+            f.write(README_TEXT)
+            f.flush()
+            os.fsync(f.fileno())
+            os.fchmod(f.fileno(), 0o444)
+        os.link(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
+    _fsync_dir(root)
 
 
 class AttachmentWriter:

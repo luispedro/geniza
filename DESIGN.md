@@ -61,6 +61,7 @@ store/                                    # default: $XDG_DATA_HOME/geniza/<stor
     2026/2026-10.zst                      # sealed after its month ends or at 256 MiB
     2026/2026-10.1.zst                    # rollover within a month
   attachments/
+    README.md                             # "read-only, do not touch"; never replaced
     2026/10/3fa9c1e07b22d4a1_quarterly-report.pdf
   state/
     <account>/journal-2026-10.jsonl       # membership/flag events, append-only
@@ -575,6 +576,15 @@ is not planned.
   content (a 64-bit prefix collision) is an error, not a match.
 - The hash prefix lets `reindex` map files to blobs without re-hashing;
   `verify` re-hashes in full.
+- Attachment files are there to be browsed, which invites editing them.
+  A message is rebuilt from its files, so a file that is changed, renamed,
+  moved or deleted breaks every message that uses it, and geniza keeps no
+  other copy. `attachments/README.md` says so to whoever browses the
+  directory: it is written (temp file, `fsync`, link, read-only) under
+  the store lock by every writer that opens the store and finds it
+  missing, so stores created before it get one too, and is never
+  replaced. Nothing reads it, and only `YYYY/MM` directories hold
+  attachment files, so it is not mistaken for one.
 - The index records each blob's `kind`, so tools can hide decorations.
 
 ## Incoming: recent INBOX mail

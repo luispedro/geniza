@@ -7,7 +7,8 @@ the configured ``sshcrypt:`` value or command; ``resolve_secret`` turns one
 into the secret when it is needed (DESIGN.md, "Secrets").
 
 ``init_store`` writes a new store's ``store.toml`` (once, under the store
-lock) or checks an existing one; ``open_cache`` makes sure a cache
+lock) or checks an existing one, and puts the ``README.md`` in
+``attachments/`` if it is missing; ``open_cache`` makes sure a cache
 directory belongs to the store it is used for.
 """
 
@@ -27,6 +28,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from geniza.mime.recipes import Policy
+from geniza.store import attachments
 
 log = logging.getLogger(__name__)
 
@@ -611,6 +613,8 @@ def init_store(path: Path, *, clock: Callable[[], datetime] = _now) -> StoreInfo
     """Check the store's ``store.toml``, writing it first if the store is
     new. The caller holds the ``StoreLock`` (which creates the directory).
     Temp files left in the store's root by a crash are removed.
+    ``attachments/README.md`` is written if it is missing (also in a store
+    created before it existed), never replaced.
 
     A directory that has other files but no ``store.toml`` is refused: it
     is either some other directory or a store that lost its ``store.toml``,
@@ -622,7 +626,9 @@ def init_store(path: Path, *, clock: Callable[[], datetime] = _now) -> StoreInfo
             log.warning("%s: removing a temp file left by a crash", p)
             p.unlink()
     if (path / STORE_FILE).exists():
-        return read_store(path)
+        info = read_store(path)
+        attachments.write_readme(path)
+        return info
     if any(p.name != ".lock" for p in path.iterdir()):
         raise ConfigError(
             f"{path}: has files but no {STORE_FILE}; not creating a store here"
@@ -635,7 +641,9 @@ def init_store(path: Path, *, clock: Callable[[], datetime] = _now) -> StoreInfo
         f"created = {created.strftime('%Y-%m-%dT%H:%M:%SZ')}\n"
     )
     _write_new(path / STORE_FILE, text, replace_existing=False)
-    return read_store(path)
+    info = read_store(path)
+    attachments.write_readme(path)
+    return info
 
 
 def is_initialized(path: Path) -> bool:

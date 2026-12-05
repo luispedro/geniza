@@ -26,6 +26,8 @@ from geniza.config import (
     read_store,
 )
 from geniza.mime.recipes import Policy
+from geniza.store import attachments
+from geniza.store.attachments import README_NAME, README_TEXT
 from geniza.store.lock import StoreLock
 
 DESIGN = Path(__file__).parent.parent / "DESIGN.md"
@@ -307,7 +309,12 @@ def test_init_store(tmp_path: Path) -> None:
         assert init_store(store) == info
     assert (store / STORE_FILE).read_text() == text
     assert read_store(store) == info
-    assert sorted(p.name for p in store.iterdir()) == [".lock", STORE_FILE]
+    assert sorted(p.name for p in store.iterdir()) == [
+        ".lock",
+        "attachments",
+        STORE_FILE,
+    ]
+    assert [p.name for p in (store / "attachments").iterdir()] == [README_NAME]
     (tmp_path / "other").mkdir()
     assert init_store(tmp_path / "other").id != info.id
 
@@ -315,7 +322,7 @@ def test_init_store(tmp_path: Path) -> None:
 def test_init_store_removes_temp_files(tmp_path: Path) -> None:
     (tmp_path / ".store.toml.0123456789abcdef.tmp").write_text("partial")
     init_store(tmp_path)
-    assert sorted(p.name for p in tmp_path.iterdir()) == [STORE_FILE]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["attachments", STORE_FILE]
     # Also once the store exists (a crash after the link, or while writing
     # "initialized").
     (tmp_path / ".store.toml.0123456789abcdef.tmp").write_text("complete")
@@ -324,8 +331,32 @@ def test_init_store_removes_temp_files(tmp_path: Path) -> None:
     init_store(tmp_path)
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         ".other.0123456789abcdef.tmp",
+        "attachments",
         STORE_FILE,
     ]
+
+
+def test_init_store_writes_attachments_readme(tmp_path: Path) -> None:
+    init_store(tmp_path)
+    readme = tmp_path / "attachments" / README_NAME
+    assert readme.read_text() == README_TEXT
+    assert stat.S_IMODE(readme.stat().st_mode) == 0o444
+    # An existing store that predates the README gets one; one that is
+    # there is never replaced, and a deleted one is written again.
+    readme.unlink()
+    (tmp_path / "attachments" / ".README.md.0123456789abcdef.tmp").write_text("x")
+    init_store(tmp_path)
+    assert readme.read_text() == README_TEXT
+    assert [p.name for p in (tmp_path / "attachments").iterdir()] == [README_NAME]
+    readme.chmod(0o644)
+    readme.write_text("edited by the user")
+    init_store(tmp_path)
+    assert readme.read_text() == "edited by the user"
+
+
+def test_attachments_readme_is_not_an_attachment(tmp_path: Path) -> None:
+    init_store(tmp_path)
+    assert list(attachments.scan(tmp_path)) == []
 
 
 def test_init_store_refuses_nonempty_directory(tmp_path: Path) -> None:

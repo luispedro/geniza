@@ -40,6 +40,17 @@ store/          # the archive: back this up
 cache/          # the search index; derived from store/, safe to delete
 ```
 
+> **`attachments/` is read-only. Open, copy and back up its files, but
+> never edit, rename, move or delete them, or add files to it, and keep
+> other programs (editors that save in place, photo managers, file-sync
+> tools, deduplicators) from doing so.** Messages in `segments/` keep only
+> a reference to their attachment files and are rebuilt from them: a
+> changed, renamed or deleted file breaks every message that uses it,
+> and geniza has no other copy, so unless the file is restored unchanged
+> from a backup, the attachment and those messages are lost. To work on an
+> attachment, copy it elsewhere first. `geniza verify` reports damaged or
+> missing files; `attachments/README.md` repeats this warning.
+
 Messages are hashed as raw bytes. When an attachment is taken out of a
 message, geniza records how to put it back and checks that the original
 bytes (and hash) are reproduced before anything is committed. `cache/`

@@ -600,9 +600,14 @@ and a message moved between folders is matched without re-downloading.
 
 Not scheduled in any milestone; to take up when they matter.
 
-- A held file kept because its segment record is damaged stays held for
-  good and is reported at every evaluation. Recovering it needs a second
-  record of the same message (or `compact`).
+- A held file kept because its segment record does not rebuild stays
+  held for good and is reported at every evaluation. A crash cannot cause
+  this; a changed or deleted attachment file, a reader bug or disk damage
+  can, and then the held file is the only good copy. Fix: write a second
+  record from the held file, not reusing the damaged attachment files
+  (inline, or fresh files), and have the catalog (`Ingester.catalog`,
+  first record wins today) and `reindex` prefer the record that rebuilds.
+  Needs DESIGN.md ("Message matching", the index) first.
 - sqlite's "database is locked" (5 s timeout) propagates: a long index
   catch-up could make `show`/`search` fail.
 - `show` of a held message fails if a sync promotes it between the index
