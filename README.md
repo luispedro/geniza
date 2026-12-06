@@ -75,6 +75,76 @@ cd geniza
 pixi run geniza --help
 ```
 
+The first release syncs JMAP accounts; it is tested against Fastmail.
+
+**1. A token.** In Fastmail's settings (Privacy & Security), create an API
+token with access to mail only, and make it read-only: geniza never
+writes, so it needs nothing more.
+
+**2. Encrypt it** to an SSH key held in `ssh-agent` (Ed25519 or RSA;
+ECDSA and FIDO keys cannot be used):
+
+```sh
+pixi run geniza secret keys      # agent keys, and whether they are usable
+pixi run geniza secret encrypt   # paste the token; prints "sshcrypt:…"
+```
+
+The token can then be decrypted only while that key is in the agent. If
+you keep secrets elsewhere, use `token_command` instead (below).
+
+**3. A configuration** in `~/.config/geniza/config.toml`:
+
+```toml
+[stores.mail]
+# path  = "~/.local/share/geniza/mail"   (default; the archive: back it up)
+# cache = "~/.cache/geniza/mail"         (default; the search index)
+
+[accounts.fastmail]
+store = "mail"
+type = "jmap"
+url = "https://api.fastmail.com/jmap/session"
+token = "sshcrypt:…"                     # from step 2
+# token_command = "pass show fastmail/geniza"   # or this, instead of token
+```
+
+`pixi run geniza secret check` checks that every secret in it can be
+obtained, without printing them. "Configuration" in `DESIGN.md` describes
+the rest (several stores and accounts, excluded mailboxes, attachment and
+`incoming/` settings).
+
+**4. Sync:**
+
+```sh
+pixi run geniza sync
+```
+
+The first sync creates the store and downloads the whole account, which
+takes a while for a large one. It can be interrupted (Ctrl-C, a suspend,
+a lost connection): what it stored is kept, and the next run carries on.
+Later syncs download only new mail; moves and flag changes go into the
+journal, with no download.
+
+**5. Use it:**
+
+```sh
+pixi run geniza info                         # what the store holds (counts only)
+pixi run geniza search from:alice date:2024  # newest first; see "Search" in DESIGN.md
+pixi run geniza show 3fa2c1                  # an id, or a prefix of one, from search
+pixi run geniza show 3fa2c1 --raw > msg.eml  # the original message, byte for byte
+pixi run geniza verify                       # rebuild and re-hash everything
+pixi run geniza export --mbox all.mbox.zst   # every message, to one mbox file
+```
+
+To keep the archive current, run `geniza sync` from a timer (systemd,
+cron). With an `sshcrypt:` token the timer's environment needs
+`SSH_AUTH_SOCK`, and a key added with `ssh-add -c` asks on every run; a
+`token_command` avoids both. Running `geniza secret check` from that same
+environment shows whether it can get the token. Back up the store with
+`borg create --exclude-caches` (or restic): `cache/` is rebuilt by
+`geniza reindex`.
+
+### Without an account
+
 `debug parts` scans an existing Maildir or mbox, writes nothing, and
 reports how its MIME parts would be classified and stored (counts, sizes,
 which attachments would become files):
@@ -84,11 +154,8 @@ pixi run geniza debug parts ~/Maildir
 ```
 
 Its output identifies no messages unless `--examples` is given.
-
-To try the store itself, point a configuration (see "Configuration" in
-`DESIGN.md`) at a scratch store and fill it with
-`geniza debug import-local ~/Maildir`; then `info`, `show ID`, `export --mbox`
-and `verify` work on it. `import-local` is for development only: it records no
+`debug import-local ~/Maildir` fills a scratch store from local files, to
+try the commands above; it is for development only: it records no
 mailboxes or flags, and a store meant for real use is filled by sync.
 
 ## Development
