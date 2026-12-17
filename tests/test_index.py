@@ -268,14 +268,15 @@ def test_reindex_attachments(store: Path, cache: Path) -> None:
         assert size == (store / file).stat().st_size
     assert set(query(cache, "SELECT * FROM attachment_names")) == names
     assert any(name == "été.pdf" for _, _, name in names)
-    # Every blob that a record names, once.
-    blobs = {
-        p["blob"]
+    # Every blob that a record names, once; and which messages name it.
+    named = {
+        (p["blob"], h.id)
         for path in segment.segments(store)
         for _, h in segment.scan(path)
         for p in h.parts
     }
-    assert {r[0] for r in rows} == blobs
+    assert {r[0] for r in rows} == {blob for blob, _ in named}
+    assert set(query(cache, "SELECT blob, msg FROM message_blobs")) == named
 
 
 def test_reindex_journal_state(store: Path, cache: Path) -> None:
@@ -434,6 +435,7 @@ def dump(cache: Path) -> dict[str, list[tuple[object, ...]]]:
         for t, order in [
             ("attachments", "1"),
             ("attachment_names", "1, 2, 3"),
+            ("message_blobs", "1, 2"),
             ("segments", "1"),
             ("accounts", "1"),
             ("mailboxes", "1, 2"),

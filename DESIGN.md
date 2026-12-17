@@ -1159,6 +1159,8 @@ segment bodies (for FTS), `incoming/`, `attachments/` and the journals.
   `mime_type` is the content type of the part in the first message read
   that names the blob, and the names are each message's (decoded, without
   control characters).
+- `message_blobs(blob, msg)` — every blob each record in a segment names,
+  from its header (so the headers pass fills it), for `blob:` in search.
 - `segments(segment, indexed)` — how far each segment has been read: the
   next record not indexed starts at `indexed`.
 - `fts(subject, from_addr, to_addr, cc_addr, body, attachments)` — FTS5,
@@ -1284,6 +1286,13 @@ into terms again, so quotes belong to the query (`geniza search
   else when it was received; results are in that order too.
 - `thread:ID` matches the messages of the thread of a message, given by
   its id or a prefix of it, as for `show`.
+- `blob:HASH` matches the messages whose record names a blob, given by its
+  SHA-256 in hex (with or without `sha256:`, ignoring case) or a prefix of
+  at least 4 digits, such as the 16 an [attachment file
+  name](#file-naming) starts with: `sha256sum` of a file finds the
+  messages it came with, under any name. Only extracted parts are
+  blobs: a part left inline (a small decoration, an attached message) and
+  every part of a message only in `incoming/` are not found this way.
 - `-` before a term negates it. On the command line, negated terms go
   after `--` or inside a quoted query (`geniza search -- -subject:re`).
 

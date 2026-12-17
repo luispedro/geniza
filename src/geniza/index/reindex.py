@@ -166,6 +166,10 @@ def _segments(store: Path, conn: sqlite3.Connection, report: Report) -> None:
                         for p in parts
                     ],
                 )
+                conn.executemany(
+                    "INSERT OR IGNORE INTO message_blobs (blob, msg) VALUES (?, ?)",
+                    [(p.blob, header.id) for p in parts],
+                )
         except TornRecord as e:
             log.warning("%s (being written?); skipped", e)
         except SegmentError as e:

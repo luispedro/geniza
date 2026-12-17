@@ -189,8 +189,8 @@ Message text (`mime/text.py`: transfer encodings, charsets with
 browser-style supersets and a guess when unlabelled, `format=flowed`,
 HTML to text) feeds `show` and a contentless FTS5 body pass that resumes
 after interruption. `search` turns a notmuch-like query into one quoted
-FTS5 `MATCH` plus conditions for `mailbox:`, `date:` and `thread:`, with
-negation.
+FTS5 `MATCH` plus conditions for `mailbox:`, `date:`, `thread:` and
+`blob:` (an attachment's content hash, added later), with negation.
 
 Property tests compare an index updated through random sequences of
 sync and evaluation steps with a rebuild, threads with the connected

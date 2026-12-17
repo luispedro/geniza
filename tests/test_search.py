@@ -1,5 +1,7 @@
 """``geniza search``: the query language and the command."""
 
+import base64
+import hashlib
 import json
 import os
 import shutil
@@ -260,8 +262,56 @@ def test_search_reads_bodies(config: Path, capsys: pytest.CaptureFixture[str]) -
     assert found(config, capsys, "budget") == ["undated", "old"]
 
 
+def with_attachment(subject: str, content: bytes, name: str) -> bytes:
+    """A message with ``content`` attached as ``name``, base64-encoded."""
+    body = base64.encodebytes(content).decode()
+    return msg(
+        subject,
+        "Mon, 01 Jul 2024 12:00:00 +0000",
+        "--b\nContent-Type: text/plain\n\nSee attached.\n"
+        f"--b\nContent-Type: application/pdf\n"
+        f'Content-Disposition: attachment; filename="{name}"\n'
+        f"Content-Transfer-Encoding: base64\n\n{body}--b--",
+        extra='MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="b"\n',
+    )
+
+
+def test_blobs(config: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """blob: finds the messages holding an attachment by its content hash,
+    whatever its name, from a prefix as in its file name."""
+    store = config.parent / "store"
+    pdf = b"%PDF-1.4 the same report" * 10
+    a = with_attachment("First", pdf, "report.pdf")
+    b = with_attachment("Second", pdf, "renamed.pdf")
+    c = with_attachment("Other", b"%PDF-1.4 something else" * 10, "report.pdf")
+    with StoreLock(store) as lock, Ingester(store, lock, clock=lambda: T0) as ing:
+        for m in (a, b, c):
+            ing.add(m, T0)
+    names = {message_id(a): "a", message_id(b): "b", message_id(c): "c"}
+
+    def blobs(*query: str) -> list[str]:
+        assert run(config, "--json", "search", "-n", "0", *query) == 0
+        result = json.loads(capsys.readouterr().out)
+        return sorted(names[m["id"]] for m in result["messages"])
+
+    digest = hashlib.sha256(pdf).hexdigest()
+    [file] = (store / "attachments").glob(f"*/*/{digest[:16]}_*")
+    assert blobs(f"blob:{digest}") == ["a", "b"]
+    assert blobs(f"blob:sha256:{digest}") == ["a", "b"]
+    prefix = file.name.partition("_")[0]
+    assert blobs(f"blob:{prefix.upper()}") == ["a", "b"]
+    assert blobs("attachment:report", "--", f"-blob:{prefix}") == ["c"]
+    assert blobs(f"blob:{hashlib.sha256(b'x').hexdigest()}") == []
+    for bad in ("blob:", "blob:abc", "blob:xyz123", "blob:" + "0" * 65):
+        assert run(config, "search", bad) == 2
+        assert "blob:" in capsys.readouterr().err
+
+
+#: The attachment of the message added in the next test.
+PDF = b"%PDF-1.4 report" * 10
 QUERIES = [
     ["budget"],
+    [f"blob:{hashlib.sha256(PDF).hexdigest()[:16]}"],
     ["--dropped", "budget"],
     ["mailbox:inbox"],
     ["mailbox:reports"],
@@ -291,7 +341,7 @@ def test_updated_index_searches_like_a_rebuilt_one(
         return out
 
     before = results()
-    more = msg("Budget, again", "Thu, 02 May 2024 12:00:00 +0000", "x")
+    more = with_attachment("Budget, again", PDF, "r.pdf")
     with StoreLock(store) as lock, Ingester(store, lock, clock=lambda: T0) as ing:
         ing.add(more, T0)
     held = msg("Held", "Sat, 01 Jun 2024 00:00:00 +0000", "budget held")

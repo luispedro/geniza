@@ -14,7 +14,7 @@ from pathlib import Path
 from geniza.config import ConfigError
 
 INDEX_FILE = "index.sqlite"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 #: Run one statement at a time, split at ";": comments must not hold one.
 SCHEMA = """
@@ -97,6 +97,13 @@ CREATE TABLE attachment_names (
     msg TEXT NOT NULL,
     name TEXT NOT NULL,
     PRIMARY KEY (blob, msg, name)
+) WITHOUT ROWID;
+
+-- Every blob of every message in a segment, for blob: in search.
+CREATE TABLE message_blobs (
+    blob TEXT NOT NULL,
+    msg TEXT NOT NULL,
+    PRIMARY KEY (blob, msg)
 ) WITHOUT ROWID;
 
 -- The thread of every id seen: a message's Message-ID (or "<id>" for

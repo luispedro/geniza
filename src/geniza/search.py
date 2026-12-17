@@ -14,7 +14,9 @@ report"'``. Every term must match:
 - ``date:2024``, ``date:2024-03``, ``date:2024-03-05``, or a range of
   those, ``A..B``, ``A..`` or ``..B`` (both ends included): the message's
   date in UTC, its ``Date`` header or else when it was received;
-- ``thread:ID``: in the thread of a message (an id or a prefix of one).
+- ``thread:ID``: in the thread of a message (an id or a prefix of one);
+- ``blob:HASH``: holding an attachment file whose content has that SHA-256
+  (hex, or a prefix of it, such as the one its file name starts with).
 
 A ``-`` before a term negates it. A word that FTS5 would read as syntax
 (``AND``, ``NEAR``, ``^``…) is searched for as a word.
@@ -33,7 +35,8 @@ from typing import TYPE_CHECKING, Any
 
 from geniza.config import load
 from geniza.index import reindex
-from geniza.show import parse_query
+from geniza.show import MIN_PREFIX, parse_query
+from geniza.store.attachments import BLOB_PREFIX
 from geniza.store.journal import MSG_PREFIX
 
 if TYPE_CHECKING:
@@ -50,7 +53,7 @@ FTS_FIELDS = {
     "body": "body",
     "attachment": "attachments",
 }
-FIELDS = {*FTS_FIELDS, "mailbox", "date", "thread"}
+FIELDS = {*FTS_FIELDS, "mailbox", "date", "thread", "blob"}
 #: Hex digits of the id in the text output (``show`` takes a prefix).
 SHORT_ID = 12
 #: Deepest mailbox path followed (parent links can loop on a broken server).
@@ -61,6 +64,7 @@ WHEN = "coalesce(m.date, m.received)"
 
 _FIELD = re.compile(r"([a-z]+):")
 _DATE = re.compile(r"(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?")
+_HEX = re.compile(r"[0-9a-f]+")
 
 
 class QueryError(ValueError):
@@ -209,6 +213,17 @@ def thread_of(conn: sqlite3.Connection, value: str) -> tuple[str, int | None]:
     return str(id), None if thread is None else int(thread)
 
 
+def blob_prefix(value: str) -> str:
+    """The blob id prefix (``sha256:…``) of a ``blob:`` value: hex digits,
+    with or without ``sha256:``."""
+    digest = value.strip().lower().removeprefix(BLOB_PREFIX)
+    if not _HEX.fullmatch(digest) or len(digest) > 64:
+        raise QueryError(f"blob:{value}: expected a SHA-256 in hex, or a prefix of one")
+    if len(digest) < MIN_PREFIX:
+        raise QueryError(f"blob:{value}: give at least {MIN_PREFIX} hex digits")
+    return BLOB_PREFIX + digest
+
+
 @dataclass
 class Query:
     """A query as SQL: conditions on ``messages AS m``, all to hold."""
@@ -263,6 +278,16 @@ def to_sql(conn: sqlite3.Connection, terms: list[Term], *, dropped: bool) -> Que
                     add("m.id = ?", id, negated=t.negated)
                 else:
                     add("m.thread_id = ?", thread, negated=t.negated)
+            case "blob":
+                prefix = blob_prefix(t.value)
+                # Every character after the prefix is a hex digit, so below "g".
+                add(
+                    "m.id IN (SELECT msg FROM message_blobs"
+                    " WHERE blob >= ? AND blob < ?)",
+                    prefix,
+                    prefix + "g",
+                    negated=t.negated,
+                )
     if matched:
         conditions.insert(0, in_fts)
         params.insert(0, " ".join(matched))

@@ -203,7 +203,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="QUERY",
         help='words, "phrases" and prefix* (all must match), FIELD:VALUE for'
         " FIELD in from, to, cc, subject, body, attachment, mailbox, date"
-        " (2024, 2024-03..2024-06) or thread (a message id); -TERM negates"
+        " (2024, 2024-03..2024-06), thread (a message id) or blob (an"
+        " attachment's SHA-256, or a prefix of it); -TERM negates"
         " (after --, or inside a quoted query)",
     )
     p.add_argument(

@@ -130,6 +130,7 @@ journal, with no download.
 pixi run geniza info                         # what the store holds (counts only)
 pixi run geniza search from:alice date:2024  # newest first; see "Search" in DESIGN.md
 pixi run geniza show 3fa2c1                  # an id, or a prefix of one, from search
+pixi run geniza search blob:$(sha256sum report.pdf | cut -c1-64)  # mail with this file attached
 pixi run geniza show 3fa2c1 --raw > msg.eml  # the original message, byte for byte
 pixi run geniza verify                       # rebuild and re-hash everything
 pixi run geniza export --mbox all.mbox.zst   # every message, to one mbox file
